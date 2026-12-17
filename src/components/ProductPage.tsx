@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import ClothingArt from './ClothingArt'
+import HeartIcon from './HeartIcon'
 import ProductCard from './ProductCard'
 import { products, type Gender, type Product, type ProductType } from '../data/products'
 
@@ -8,6 +9,9 @@ interface ProductPageProps {
   onBack: () => void
   onOpenProduct: (id: string) => void
   onAdd: (item: { productId: string; colorName: string; size: string; qty: number }) => void
+  isFavorite: boolean
+  onToggleFavorite: (id: string) => void
+  favoriteIds: string[]
 }
 
 const genderLabels: Record<Gender, string> = {
@@ -39,7 +43,15 @@ function clampWeight(value: number): number {
   return Math.min(120, Math.max(40, Math.round(value)))
 }
 
-export default function ProductPage({ product, onBack, onOpenProduct, onAdd }: ProductPageProps) {
+export default function ProductPage({
+  product,
+  onBack,
+  onOpenProduct,
+  onAdd,
+  isFavorite,
+  onToggleFavorite,
+  favoriteIds,
+}: ProductPageProps) {
   const [colorIndex, setColorIndex] = useState(0)
   const [size, setSize] = useState<string | null>(null)
   const [qty, setQty] = useState(1)
@@ -100,7 +112,18 @@ export default function ProductPage({ product, onBack, onOpenProduct, onAdd }: P
           <p className="detail-category">
             {genderLabels[product.gender]} · {typeLabels[product.type]}
           </p>
-          <h1 className="detail-name">{product.name}</h1>
+          <div className="detail-name-row">
+            <h1 className="detail-name">{product.name}</h1>
+            <button
+              type="button"
+              className="favorite-button favorite-button-detail"
+              aria-label={isFavorite ? `إلغاء مفضلة ${product.name}` : `إضافة ${product.name} للمفضلة`}
+              aria-pressed={isFavorite}
+              onClick={() => onToggleFavorite(product.id)}
+            >
+              <HeartIcon filled={isFavorite} size={22} />
+            </button>
+          </div>
           <p className="detail-price-row">
             <span className="detail-price">{product.price} ج.م</span>
             {product.oldPrice && <span className="detail-old-price">{product.oldPrice} ج.م</span>}
@@ -239,7 +262,13 @@ export default function ProductPage({ product, onBack, onOpenProduct, onAdd }: P
         <h2 className="related-heading">ممكن يعجبك كمان</h2>
         <div className="product-grid related-grid">
           {related.map((item) => (
-            <ProductCard key={item.id} product={item} onOpen={onOpenProduct} />
+            <ProductCard
+              key={item.id}
+              product={item}
+              onOpen={onOpenProduct}
+              isFavorite={favoriteIds.includes(item.id)}
+              onToggleFavorite={onToggleFavorite}
+            />
           ))}
         </div>
       </section>

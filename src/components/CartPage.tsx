@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import ClothingArt from './ClothingArt'
 import { products } from '../data/products'
@@ -8,8 +8,22 @@ import type { CartItem } from '../data/cart'
 const SHOP_WHATSAPP = '201000000000'
 
 const CUSTOMER_KEY = 'lebsak-customer'
+const COUPON_KEY = 'lebsak-coupon'
 const FREE_DELIVERY_FROM = 1500
 const DELIVERY_FEE = 60
+
+type CouponCode = 'LEBSAK10' | 'FREESHIP'
+
+function loadCoupon(): CouponCode | null {
+  try {
+    const raw = window.localStorage.getItem(COUPON_KEY)
+    if (!raw) return null
+    const code = raw.trim().toUpperCase()
+    return code === 'LEBSAK10' || code === 'FREESHIP' ? code : null
+  } catch {
+    return null
+  }
+}
 
 const GOVERNORATES = [
   'القاهرة',
@@ -96,6 +110,9 @@ export default function CartPage({ items, onBack, onContinue, onUpdateQty, onRem
   const [customer, setCustomer] = useState<Customer>(loadCustomer)
   const [errors, setErrors] = useState<CustomerErrors>({})
   const [orderDone, setOrderDone] = useState(false)
+  const [coupon, setCoupon] = useState<CouponCode | null>(loadCoupon)
+  const [couponInput, setCouponInput] = useState('')
+  const [couponError, setCouponError] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const phoneRef = useRef<HTMLInputElement>(null)
   const governorateRef = useRef<HTMLSelectElement>(null)
@@ -120,11 +137,45 @@ export default function CartPage({ items, onBack, onContinue, onUpdateQty, onRem
   )
 
   const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0)
-  const freeDelivery = subtotal >= FREE_DELIVERY_FROM
+  const activeCoupon = lines.length === 0 ? null : coupon
+  const discount = activeCoupon === 'LEBSAK10' ? Math.round(subtotal * 0.1) : 0
+  const afterDiscount = subtotal - discount
+  const freeShipCoupon = activeCoupon === 'FREESHIP'
+  const freeDelivery = freeShipCoupon || afterDiscount >= FREE_DELIVERY_FROM
   const deliveryFee = subtotal === 0 || freeDelivery ? 0 : DELIVERY_FEE
-  const total = subtotal + deliveryFee
-  const remaining = FREE_DELIVERY_FROM - subtotal
-  const progress = Math.min(100, (subtotal / FREE_DELIVERY_FROM) * 100)
+  const total = afterDiscount + deliveryFee
+  const remaining = FREE_DELIVERY_FROM - afterDiscount
+  const progress = freeShipCoupon
+    ? 100
+    : Math.min(100, (afterDiscount / FREE_DELIVERY_FROM) * 100)
+
+  useEffect(() => {
+    try {
+      if (activeCoupon) {
+        window.localStorage.setItem(COUPON_KEY, activeCoupon)
+      } else {
+        window.localStorage.removeItem(COUPON_KEY)
+      }
+    } catch {
+      // التخزين المحلي مش متاح، الكوبون هيكمل في الذاكرة بس
+    }
+  }, [activeCoupon])
+
+  const applyCoupon = () => {
+    const code = couponInput.trim().toUpperCase()
+    if (code === 'LEBSAK10' || code === 'FREESHIP') {
+      setCoupon(code)
+      setCouponInput('')
+      setCouponError(null)
+    } else {
+      setCouponError('الكوبون ده مش صحيح')
+    }
+  }
+
+  const removeCoupon = () => {
+    setCoupon(null)
+    setCouponError(null)
+  }
 
   const updateField = (field: keyof Customer, value: string) => {
     setCustomer((prev) => ({ ...prev, [field]: value }))
@@ -190,6 +241,7 @@ export default function CartPage({ items, onBack, onContinue, onUpdateQty, onRem
       ...itemLines,
       '----------------',
       `المجموع: ${subtotal} ج.م`,
+      ...(activeCoupon === 'LEBSAK10' ? [`خصم الكوبون (LEBSAK10): -${discount} ج.م`] : []),
       freeDelivery ? 'التوصيل: مجاني' : `التوصيل: ${deliveryFee} ج.م`,
       `الإجمالي: ${total} ج.م`,
       '----------------',
@@ -199,6 +251,9 @@ export default function CartPage({ items, onBack, onContinue, onUpdateQty, onRem
     const url = `https://wa.me/${SHOP_WHATSAPP}?text=${encodeURIComponent(message)}`
     window.open(url, '_blank', 'noopener,noreferrer')
     setOrderDone(true)
+    setCoupon(null)
+    setCouponInput('')
+    setCouponError(null)
     onClear()
   }
 
@@ -313,21 +368,71 @@ export default function CartPage({ items, onBack, onContinue, onUpdateQty, onRem
 
             <aside className="cart-side">
               <div className="free-delivery">
-                {freeDelivery ? (
+                {freeShipCoupon ? (
+                  <p className="free-delivery-text free">التوصيل مجاني بالكوبون</p>
+                ) : freeDelivery ? (
                   <p className="free-delivery-text free">التوصيل مجاني</p>
                 ) : (
                   <p className="free-delivery-text">ضيف بـ{remaining} ج.م كمان والتوصيل يبقى مجاني</p>
                 )}
-                <div className="progress-track" role="img" aria-label={freeDelivery ? 'التوصيل مجاني' : `المجموع ${subtotal} من ${FREE_DELIVERY_FROM}`}>
+                <div
+                  className="progress-track"
+                  role="img"
+                  aria-label={
+                    freeShipCoupon
+                      ? 'التوصيل مجاني بالكوبون'
+                      : freeDelivery
+                        ? 'التوصيل مجاني'
+                        : `المجموع ${afterDiscount} من ${FREE_DELIVERY_FROM}`
+                  }
+                >
                   <div className="progress-fill" style={{ width: `${progress}%` }} />
                 </div>
               </div>
 
               <div className="summary-box">
+                <div className="coupon-section">
+                  <label className="coupon-label" htmlFor="cart-coupon">
+                    كوبون خصم
+                  </label>
+                  <div className="coupon-row">
+                    <input
+                      id="cart-coupon"
+                      className="coupon-input"
+                      type="text"
+                      dir="ltr"
+                      placeholder="اكتب الكوبون"
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value)
+                        setCouponError(null)
+                      }}
+                    />
+                    <button type="button" className="coupon-apply" onClick={applyCoupon}>
+                      تطبيق
+                    </button>
+                  </div>
+                  {couponError && <p className="coupon-error">{couponError}</p>}
+                  {activeCoupon && (
+                    <div className="coupon-applied">
+                      <span className="coupon-applied-text">اتطبق كوبون {activeCoupon}</span>
+                      <button type="button" className="coupon-remove" onClick={removeCoupon}>
+                        إلغاء
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <div className="summary-row">
                   <span>المجموع</span>
                   <span>{subtotal} ج.م</span>
                 </div>
+                {activeCoupon === 'LEBSAK10' && discount > 0 && (
+                  <div className="summary-row coupon-discount-row">
+                    <span>خصم الكوبون</span>
+                    <span>-{discount} ج.م</span>
+                  </div>
+                )}
                 <div className="summary-row">
                   <span>التوصيل</span>
                   <span>{freeDelivery ? 'مجاني' : `${deliveryFee} ج.م`}</span>

@@ -2,12 +2,39 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import BudgetPage from './components/BudgetPage'
 import CartPage from './components/CartPage'
 import ClothingArt from './components/ClothingArt'
+import FavoritesPage from './components/FavoritesPage'
+import HeartIcon from './components/HeartIcon'
 import ProductCard from './components/ProductCard'
 import ProductPage from './components/ProductPage'
 import { products, type Gender, type ProductType } from './data/products'
 import type { CartItem } from './data/cart'
 
 const CART_KEY = 'lebsak-cart'
+const FAVORITES_KEY = 'lebsak-favorites'
+
+function loadFavorites(): string[] {
+  try {
+    const raw = window.localStorage.getItem(FAVORITES_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (id): id is string => typeof id === 'string' && products.some((p) => p.id === id),
+    )
+  } catch {
+    return []
+  }
+}
+
+function normalizeArabic(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/[يى]/g, 'ي')
+}
 
 function loadCart(): CartItem[] {
   try {
@@ -119,18 +146,37 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showCart, setShowCart] = useState(false)
   const [showBudget, setShowBudget] = useState(false)
+  const [showFavorites, setShowFavorites] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
   const [cartVisit, setCartVisit] = useState(0)
   const [cart, setCart] = useState<CartItem[]>(loadCart)
+  const [favorites, setFavorites] = useState<string[]>(loadFavorites)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<number | null>(null)
 
-  const filtered = useMemo(
+  const genderFiltered = useMemo(
     () => products.filter((p) => p.gender === gender && (type === 'all' || p.type === type)),
     [gender, type],
   )
 
+  const isSearching = searchQuery.trim().length > 0
+  const visibleProducts = useMemo(() => {
+    if (!isSearching) return genderFiltered
+    const query = normalizeArabic(searchQuery)
+    return products.filter((p) => normalizeArabic(p.name).includes(query))
+  }, [genderFiltered, isSearching, searchQuery])
+
+  const favoriteProducts = useMemo(
+    () => products.filter((p) => favorites.includes(p.id)),
+    [favorites],
+  )
+
   const selectedProduct = selectedId ? products.find((p) => p.id === selectedId) : undefined
   const totalQty = cart.reduce((sum, item) => sum + item.qty, 0)
+
+  const toggleFavorite = (id: string) => {
+    setFavorites((prev) => (prev.includes(id) ? prev.filter((fav) => fav !== id) : [...prev, id]))
+  }
 
   const showToast = (message: string) => {
     setToast(message)
@@ -147,6 +193,14 @@ export default function App() {
   }, [cart])
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites))
+    } catch {
+      // التخزين المحلي مش متاح، المفضلة هتفضل في الذاكرة بس
+    }
+  }, [favorites])
+
+  useEffect(() => {
     if (selectedId) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [selectedId])
 
@@ -158,6 +212,10 @@ export default function App() {
     if (showBudget) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [showBudget])
 
+  useEffect(() => {
+    if (showFavorites) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [showFavorites])
+
   useEffect(
     () => () => {
       if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
@@ -168,25 +226,36 @@ export default function App() {
   const openProduct = (id: string) => {
     setShowCart(false)
     setShowBudget(false)
+    setShowFavorites(false)
     setSelectedId(id)
   }
 
   const openCart = () => {
     setSelectedId(null)
     setShowBudget(false)
+    setShowFavorites(false)
     setShowCart(true)
     setCartVisit((visit) => visit + 1)
   }
 
   const openBudget = () => {
     setShowCart(false)
+    setShowFavorites(false)
     setSelectedId(null)
     setShowBudget(true)
+  }
+
+  const openFavorites = () => {
+    setShowCart(false)
+    setShowBudget(false)
+    setSelectedId(null)
+    setShowFavorites(true)
   }
 
   const goHome = () => {
     setShowCart(false)
     setShowBudget(false)
+    setShowFavorites(false)
     setSelectedId(null)
   }
 
@@ -263,7 +332,9 @@ export default function App() {
   const choose = (nextGender: Gender, nextType: TypeFilter) => {
     setShowCart(false)
     setShowBudget(false)
+    setShowFavorites(false)
     setSelectedId(null)
+    setSearchQuery('')
     setGender(nextGender)
     setType(nextType)
     setMenuOpen(false)
@@ -274,7 +345,9 @@ export default function App() {
   const chooseGender = (nextGender: Gender) => {
     setShowCart(false)
     setShowBudget(false)
+    setShowFavorites(false)
     setSelectedId(null)
+    setSearchQuery('')
     setGender(nextGender)
     setType('all')
     window.setTimeout(scrollToGrid, 60)
@@ -306,15 +379,26 @@ export default function App() {
             لبسك
           </a>
 
-          <button
-            type="button"
-            className="icon-button bag-button"
-            aria-label="شنطة التسوق"
-            onClick={openCart}
-          >
-            <BagIcon />
-            <span className="bag-badge">{totalQty}</span>
-          </button>
+          <div className="header-actions">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="المفضلة"
+              onClick={openFavorites}
+            >
+              <HeartIcon filled={false} size={23} />
+              {favorites.length > 0 && <span className="bag-badge">{favorites.length}</span>}
+            </button>
+            <button
+              type="button"
+              className="icon-button bag-button"
+              aria-label="شنطة التسوق"
+              onClick={openCart}
+            >
+              <BagIcon />
+              <span className="bag-badge">{totalQty}</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -331,6 +415,15 @@ export default function App() {
           />
         ) : showBudget ? (
           <BudgetPage onBack={goHome} onAddItems={addOutfitToBag} onOpenCart={openCart} />
+        ) : showFavorites ? (
+          <FavoritesPage
+            favoriteProducts={favoriteProducts}
+            favoriteIds={favorites}
+            onBack={goHome}
+            onContinue={goHome}
+            onOpenProduct={openProduct}
+            onToggleFavorite={toggleFavorite}
+          />
         ) : selectedProduct ? (
           <ProductPage
             key={selectedProduct.id}
@@ -338,6 +431,9 @@ export default function App() {
             onBack={() => setSelectedId(null)}
             onOpenProduct={openProduct}
             onAdd={addToBag}
+            isFavorite={favorites.includes(selectedProduct.id)}
+            onToggleFavorite={toggleFavorite}
+            favoriteIds={favorites}
           />
         ) : (
           <>
@@ -372,17 +468,68 @@ export default function App() {
         </button>
 
         <div className="shell">
+        <div className="search-wrap">
+          <div className="search-bar" role="search">
+            <span className="search-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <circle cx="11" cy="11" r="7" stroke="#66605A" strokeWidth="2" />
+                <path d="M16.5 16.5L21 21" stroke="#66605A" strokeWidth="2" strokeLinecap="square" />
+              </svg>
+            </span>
+            <input
+              className="search-input"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="دور على جاكيت، هودي، فستان..."
+              aria-label="دور على منتج"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="امسح البحث"
+                onClick={() => setSearchQuery('')}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M5 5l14 14M19 5L5 19" stroke="#141414" strokeWidth="2" strokeLinecap="square" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
+
         <section id="products" className="products-section" aria-label="المنتجات">
           <div className="section-header">
-            <h2>{genderLabels[gender]}</h2>
-            <span className="count">{countLabel(filtered.length)}</span>
+            <h2>{isSearching ? 'نتايج البحث' : genderLabels[gender]}</h2>
+            <span className="count">{countLabel(visibleProducts.length)}</span>
           </div>
 
-          <div className="product-grid">
-            {filtered.map((product) => (
-              <ProductCard key={product.id} product={product} onOpen={openProduct} />
-            ))}
-          </div>
+          {isSearching && visibleProducts.length === 0 ? (
+            <div className="search-empty">
+              <svg width="72" height="72" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" stroke="#CFC9C0" strokeWidth="1.6" />
+                <path d="M16.5 16.5L21 21" stroke="#CFC9C0" strokeWidth="1.6" strokeLinecap="square" />
+              </svg>
+              <p className="search-empty-title">ملقيناش حاجة بالاسم ده</p>
+              <p className="search-empty-sub">جرّب كلمة تانية أو شوف الأقسام من المنيو</p>
+              <button type="button" className="search-clear-button" onClick={() => setSearchQuery('')}>
+                امسح البحث
+              </button>
+            </div>
+          ) : (
+            <div className="product-grid">
+              {visibleProducts.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  onOpen={openProduct}
+                  isFavorite={favorites.includes(product.id)}
+                  onToggleFavorite={toggleFavorite}
+                />
+              ))}
+            </div>
+          )}
         </section>
         </div>
           </>

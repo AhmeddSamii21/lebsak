@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import BudgetPage from './components/BudgetPage'
+import CartPage from './components/CartPage'
 import ClothingArt from './components/ClothingArt'
 import ProductCard from './components/ProductCard'
 import ProductPage from './components/ProductPage'
@@ -115,6 +117,9 @@ export default function App() {
   const [gender, setGender] = useState<Gender>('men')
   const [type, setType] = useState<TypeFilter>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [showCart, setShowCart] = useState(false)
+  const [showBudget, setShowBudget] = useState(false)
+  const [cartVisit, setCartVisit] = useState(0)
   const [cart, setCart] = useState<CartItem[]>(loadCart)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<number | null>(null)
@@ -145,6 +150,14 @@ export default function App() {
     if (selectedId) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [selectedId])
 
+  useEffect(() => {
+    if (showCart) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [showCart])
+
+  useEffect(() => {
+    if (showBudget) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [showBudget])
+
   useEffect(
     () => () => {
       if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
@@ -153,7 +166,48 @@ export default function App() {
   )
 
   const openProduct = (id: string) => {
+    setShowCart(false)
+    setShowBudget(false)
     setSelectedId(id)
+  }
+
+  const openCart = () => {
+    setSelectedId(null)
+    setShowBudget(false)
+    setShowCart(true)
+    setCartVisit((visit) => visit + 1)
+  }
+
+  const openBudget = () => {
+    setShowCart(false)
+    setSelectedId(null)
+    setShowBudget(true)
+  }
+
+  const goHome = () => {
+    setShowCart(false)
+    setShowBudget(false)
+    setSelectedId(null)
+  }
+
+  const sameCartItem = (entry: CartItem, target: CartItem) =>
+    entry.productId === target.productId &&
+    entry.colorName === target.colorName &&
+    entry.size === target.size
+
+  const updateQty = (target: CartItem, qty: number) => {
+    const nextQty = Math.min(9, Math.max(1, qty))
+    setCart((prev) =>
+      prev.map((entry) => (sameCartItem(entry, target) ? { ...entry, qty: nextQty } : entry)),
+    )
+  }
+
+  const removeItem = (target: CartItem) => {
+    setCart((prev) => prev.filter((entry) => !sameCartItem(entry, target)))
+  }
+
+  const clearCart = () => {
+    setCart([])
   }
 
   const addToBag = (item: CartItem) => {
@@ -172,6 +226,27 @@ export default function App() {
     showToast('اتضافت للشنطة')
   }
 
+  const addOutfitToBag = (items: CartItem[]) => {
+    setCart((prev) => {
+      const next = [...prev]
+      for (const item of items) {
+        const index = next.findIndex(
+          (entry) =>
+            entry.productId === item.productId &&
+            entry.colorName === item.colorName &&
+            entry.size === item.size,
+        )
+        if (index === -1) {
+          next.push(item)
+        } else {
+          next[index] = { ...next[index], qty: next[index].qty + item.qty }
+        }
+      }
+      return next
+    })
+    showToast('اتضاف الطقم للشنطة')
+  }
+
   useEffect(() => {
     if (!menuOpen) return
     const prevOverflow = document.body.style.overflow
@@ -186,6 +261,8 @@ export default function App() {
   }
 
   const choose = (nextGender: Gender, nextType: TypeFilter) => {
+    setShowCart(false)
+    setShowBudget(false)
     setSelectedId(null)
     setGender(nextGender)
     setType(nextType)
@@ -195,6 +272,8 @@ export default function App() {
   }
 
   const chooseGender = (nextGender: Gender) => {
+    setShowCart(false)
+    setShowBudget(false)
     setSelectedId(null)
     setGender(nextGender)
     setType('all')
@@ -220,7 +299,7 @@ export default function App() {
             href="#"
             onClick={(e) => {
               e.preventDefault()
-              setSelectedId(null)
+              goHome()
             }}
             aria-label="لبسك"
           >
@@ -231,7 +310,7 @@ export default function App() {
             type="button"
             className="icon-button bag-button"
             aria-label="شنطة التسوق"
-            onClick={() => showToast('الشنطة جاية في الخطوة الجاية')}
+            onClick={openCart}
           >
             <BagIcon />
             <span className="bag-badge">{totalQty}</span>
@@ -240,7 +319,19 @@ export default function App() {
       </header>
 
       <main>
-        {selectedProduct ? (
+        {showCart ? (
+          <CartPage
+            key={cartVisit}
+            items={cart}
+            onBack={goHome}
+            onContinue={goHome}
+            onUpdateQty={updateQty}
+            onRemove={removeItem}
+            onClear={clearCart}
+          />
+        ) : showBudget ? (
+          <BudgetPage onBack={goHome} onAddItems={addOutfitToBag} onOpenCart={openCart} />
+        ) : selectedProduct ? (
           <ProductPage
             key={selectedProduct.id}
             product={selectedProduct}
@@ -266,7 +357,7 @@ export default function App() {
           </div>
         </section>
 
-        <button type="button" className="budget-banner">
+        <button type="button" className="budget-banner" onClick={openBudget}>
           <span className="budget-inner">
             <span className="budget-text">
               <span className="budget-title">معاك كام؟</span>

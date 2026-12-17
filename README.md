@@ -1,32 +1,36 @@
-# React + TypeScript + Vite
+# لبسك (Lebsak)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+متجر ملابس أونلاين تجريبي بالعربي لمصر: تصفّح، اختار اللون والمقاس، وابعث الطلب جاهز على واتساب.
 
-Currently, two official plugins are available:
+## المعاينة المباشرة
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+[https://ahmeddsamii21.github.io/lebsak/](https://ahmeddsamii21.github.io/lebsak/)
 
-## React Compiler
+## المميزات
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- أقسام رجالي / حريمي / أطفال والأنواع من القائمة الجانبية
+- بحث بالاسم مع تطبيع الحروف العربية
+- صفحة منتج بألوان ومقاسات، ومساعد مقاس بالوزن للكبار («مش عارف مقاسك؟»)
+- «معاك كام؟»: ركّب طقم كامل (قطعة فوق + بنطلون، أو فستان) على قد ميزانيتك
+- مفضلة بالقلب على أي منتج، محفوظة في المتصفح
+- شنطة تسوق محفوظة في localStorage مع تعديل الكمية والحذف
+- كوبون خصم وشحن مجاني فوق حد معين
+- إتمام الطلب بنموذج توصيل وإرسال الطلب جاهز على واتساب، والدفع كاش عند الاستلام
 
-## Expanding the Oxlint configuration
+## التقنية
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+React + Vite + TypeScript، CSS عادي من غير مكتبات واجهة، واجهة عربية RTL.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## التشغيل محليًا
+
+```bash
+npm install
+npm run dev
+npm run build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## ملحوظات النشر
+
+- ده متجر تجريبي: الاسم والأسعار والمنتجات للعرض فقط، ومفيش دفع إلكتروني ولا باك إند.
+- رقم واتساب المحل ثابت `SHOP_WHATSAPP` في `src/components/CartPage.tsx` ولازم يتغيّر للرقم الحقيقي قبل أي استخدام فعلي.
+- النشر على GitHub Pages بيتم تلقائيًا من `.github/workflows/deploy.yml` عند الرفع على فرع `main`.

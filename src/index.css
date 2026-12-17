@@ -1860,3 +1860,32 @@ ul {
     flex: 1;
   }
 }
+
+/* إمكانية الوصول: تسمية مخفية بصريًا لخانة البحث */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* إطار تركيز لوحة المفاتيح */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+.form-input:focus-visible,
+.coupon-input:focus-visible,
+.budget-input:focus-visible,
+.helper-input:focus-visible,
+.form-textarea:focus-visible,
+.search-input:focus-visible,
+[role='button']:focus-visible {
+  outline: 2px solid #8a3b22;
+  outline-offset: 2px;
+}

@@ -476,7 +476,11 @@ export default function App() {
                 <path d="M16.5 16.5L21 21" stroke="#66605A" strokeWidth="2" strokeLinecap="square" />
               </svg>
             </span>
+            <label className="sr-only" htmlFor="search-input">
+              دور على منتج
+            </label>
             <input
+              id="search-input"
               className="search-input"
               type="text"
               value={searchQuery}

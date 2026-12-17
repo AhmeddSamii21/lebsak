@@ -1,6 +1,31 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ClothingArt from './components/ClothingArt'
+import ProductCard from './components/ProductCard'
+import ProductPage from './components/ProductPage'
 import { products, type Gender, type ProductType } from './data/products'
+import type { CartItem } from './data/cart'
+
+const CART_KEY = 'lebsak-cart'
+
+function loadCart(): CartItem[] {
+  try {
+    const raw = window.localStorage.getItem(CART_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (item): item is CartItem =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as CartItem).productId === 'string' &&
+        typeof (item as CartItem).colorName === 'string' &&
+        typeof (item as CartItem).size === 'string' &&
+        typeof (item as CartItem).qty === 'number',
+    )
+  } catch {
+    return []
+  }
+}
 
 type TypeFilter = ProductType | 'all'
 
@@ -89,11 +114,63 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [gender, setGender] = useState<Gender>('men')
   const [type, setType] = useState<TypeFilter>('all')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [cart, setCart] = useState<CartItem[]>(loadCart)
+  const [toast, setToast] = useState<string | null>(null)
+  const toastTimer = useRef<number | null>(null)
 
   const filtered = useMemo(
     () => products.filter((p) => p.gender === gender && (type === 'all' || p.type === type)),
     [gender, type],
   )
+
+  const selectedProduct = selectedId ? products.find((p) => p.id === selectedId) : undefined
+  const totalQty = cart.reduce((sum, item) => sum + item.qty, 0)
+
+  const showToast = (message: string) => {
+    setToast(message)
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 2500)
+  }
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CART_KEY, JSON.stringify(cart))
+    } catch {
+      // التخزين المحلي مش متاح، الشنطة هتفضل في الذاكرة بس
+    }
+  }, [cart])
+
+  useEffect(() => {
+    if (selectedId) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [selectedId])
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
+    },
+    [],
+  )
+
+  const openProduct = (id: string) => {
+    setSelectedId(id)
+  }
+
+  const addToBag = (item: CartItem) => {
+    setCart((prev) => {
+      const index = prev.findIndex(
+        (entry) =>
+          entry.productId === item.productId &&
+          entry.colorName === item.colorName &&
+          entry.size === item.size,
+      )
+      if (index === -1) return [...prev, item]
+      const next = [...prev]
+      next[index] = { ...next[index], qty: next[index].qty + item.qty }
+      return next
+    })
+    showToast('اتضافت للشنطة')
+  }
 
   useEffect(() => {
     if (!menuOpen) return
@@ -109,6 +186,7 @@ export default function App() {
   }
 
   const choose = (nextGender: Gender, nextType: TypeFilter) => {
+    setSelectedId(null)
     setGender(nextGender)
     setType(nextType)
     setMenuOpen(false)
@@ -117,6 +195,7 @@ export default function App() {
   }
 
   const chooseGender = (nextGender: Gender) => {
+    setSelectedId(null)
     setGender(nextGender)
     setType('all')
     window.setTimeout(scrollToGrid, 60)
@@ -136,18 +215,41 @@ export default function App() {
             <span className="short" />
           </button>
 
-          <a className="logo" href="#" onClick={(e) => e.preventDefault()} aria-label="لبسك">
+          <a
+            className="logo"
+            href="#"
+            onClick={(e) => {
+              e.preventDefault()
+              setSelectedId(null)
+            }}
+            aria-label="لبسك"
+          >
             لبسك
           </a>
 
-          <button type="button" className="icon-button bag-button" aria-label="شنطة التسوق">
+          <button
+            type="button"
+            className="icon-button bag-button"
+            aria-label="شنطة التسوق"
+            onClick={() => showToast('الشنطة جاية في الخطوة الجاية')}
+          >
             <BagIcon />
-            <span className="bag-badge">0</span>
+            <span className="bag-badge">{totalQty}</span>
           </button>
         </div>
       </header>
 
       <main>
+        {selectedProduct ? (
+          <ProductPage
+            key={selectedProduct.id}
+            product={selectedProduct}
+            onBack={() => setSelectedId(null)}
+            onOpenProduct={openProduct}
+            onAdd={addToBag}
+          />
+        ) : (
+          <>
         <section className="hero" aria-label="تشكيلة الشتا">
           <div className="hero-inner">
             <div className="hero-circle" aria-hidden="true" />
@@ -186,29 +288,14 @@ export default function App() {
           </div>
 
           <div className="product-grid">
-            {filtered.map((product) => {
-              const discount = product.oldPrice
-                ? Math.round((1 - product.price / product.oldPrice) * 100)
-                : null
-              return (
-                <article className="product-card" key={product.id}>
-                  <div className="product-image">
-                    {discount !== null && <span className="discount-badge">-{discount}%</span>}
-                    <ClothingArt type={product.type} fill={product.fill} className="product-art" />
-                  </div>
-                  <div className="product-info">
-                    <h3>{product.name}</h3>
-                    <p className="price-row">
-                      <span className="price">{product.price} ج.م</span>
-                      {product.oldPrice && <span className="old-price">{product.oldPrice} ج.م</span>}
-                    </p>
-                  </div>
-                </article>
-              )
-            })}
+            {filtered.map((product) => (
+              <ProductCard key={product.id} product={product} onOpen={openProduct} />
+            ))}
           </div>
         </section>
         </div>
+          </>
+        )}
       </main>
 
       <footer className="footer">
@@ -261,6 +348,12 @@ export default function App() {
               ))}
             </nav>
           </aside>
+        </div>
+      )}
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          {toast}
         </div>
       )}
     </div>
